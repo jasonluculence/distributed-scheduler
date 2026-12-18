@@ -1,0 +1,111 @@
+"""Durable single-coordinator queue with remote workers on loopback."""
+import json
+import sqlite3
+import time
+import uuid
+from contextlib import closing, contextmanager
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from urllib.request import Request, urlopen
+
+
+class Queue:
+    def __init__(self, path, clock=time.time):
+        self.path, self.clock = path, clock
+        with self.transaction() as db:
+            db.executescript("""
+                CREATE TABLE IF NOT EXISTS jobs(
+                  id TEXT PRIMARY KEY, payload TEXT NOT NULL, state TEXT DEFAULT 'ready',
+                  attempts INTEGER DEFAULT 0, due REAL DEFAULT 0, token TEXT, result TEXT
+                );
+                CREATE INDEX IF NOT EXISTS available ON jobs(state,due);
+            """)
+
+    @contextmanager
+    def transaction(self):
+        with closing(sqlite3.connect(self.path, timeout=10)) as db, db:
+            db.row_factory = sqlite3.Row
+            db.execute("BEGIN IMMEDIATE")
+            yield db
+
+    def submit(self, id, payload):
+        data = json.dumps(payload, sort_keys=True)
+        with self.transaction() as db:
+            db.execute("INSERT OR IGNORE INTO jobs(id,payload) VALUES (?,?)", (id, data))
+            if db.execute("SELECT payload FROM jobs WHERE id=?", (id,)).fetchone()[0] != data:
+                raise ValueError("Conflicting idempotency key")
+        return id
+
+    def claim(self):
+        with self.transaction() as db:
+            now = self.clock()
+            db.execute("""UPDATE jobs SET state='dead', token=NULL
+                          WHERE state='leased' AND attempts>=3 AND due<=?""", (now,))
+            row = db.execute("""SELECT * FROM jobs WHERE state IN ('ready','leased')
+                                AND due<=? ORDER BY due,rowid LIMIT 1""", (now,)).fetchone()
+            if row is None:
+                return None
+            token = uuid.uuid4().hex
+            db.execute("""UPDATE jobs SET state='leased',token=?,due=?,attempts=attempts+1
+                          WHERE id=?""", (token, now + 30, row["id"]))
+            return dict(id=row["id"], payload=json.loads(row["payload"]), token=token)
+
+    def update(self, id, token, action, result=None):
+        with self.transaction() as db:
+            now = self.clock()
+            row = db.execute("""SELECT attempts FROM jobs WHERE id=? AND state='leased'
+                                AND token=? AND due>?""", (id, token, now)).fetchone()
+            if not row:
+                return False
+            attempt = row[0]
+            if action == "heartbeat":
+                db.execute("UPDATE jobs SET due=? WHERE id=?", (now + 30, id))
+                return True
+            if action not in ("done", "fail"):
+                raise ValueError("Unknown action")
+            state = "done" if action == "done" else ("dead" if attempt >= 3 else "ready")
+            db.execute("UPDATE jobs SET state=?,due=?,token=NULL,result=? WHERE id=?",
+                       (state, now + 2**attempt, json.dumps(result), id))
+            return True
+
+    def status(self, id):
+        with self.transaction() as db:
+            row = db.execute("SELECT state,attempts,result FROM jobs WHERE id=?", (id,)).fetchone()
+            return dict(row) if row else None
+
+
+class Handler(BaseHTTPRequestHandler):
+    def do_POST(self):
+        routes = {"/" + key: getattr(self.server.queue, key)
+                  for key in ("submit", "claim", "update", "status")}
+        if self.path not in routes:
+            return self.send_error(404)
+        try:
+            length = int(self.headers.get("Content-Length", 0))
+            if not 0 < length <= 65536:
+                return self.send_error(413)
+            data = json.loads(self.rfile.read(length))
+            body = json.dumps(routes[self.path](**data)).encode()
+        except (TypeError, ValueError, KeyError):
+            return self.send_error(400)
+        self.send_response(200)
+        self.send_header("Content-Type", "application/json")
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
+
+def server(path, port=8771):
+    http = ThreadingHTTPServer(("127.0.0.1", port), Handler)
+    http.queue = Queue(path)
+    return http
+
+
+def rpc(route, port=8771, **kw):
+    req = Request(f"http://127.0.0.1:{port}/{route}", data=json.dumps(kw).encode())
+    with urlopen(req, timeout=15) as res:
+        return json.load(res)
+
+
+if __name__ == "__main__":
+    with server("queue.db") as http:
+        http.serve_forever()

@@ -1,0 +1,30 @@
+{
+  "python": "3.14.0",
+  "os": "Windows",
+  "trials": [
+    {
+      "workers": 1,
+      "jobs": 100,
+      "seconds": 0.7737317001447082,
+      "jobs_per_second": 129.2437675505571
+    },
+    {
+      "workers": 4,
+      "jobs": 100,
+      "seconds": 1.1706054997630417,
+      "jobs_per_second": 85.42587577133574
+    },
+    {
+      "workers": 4,
+      "jobs": 100,
+      "seconds": 3.1441465001553297,
+      "jobs_per_second": 31.805133760484672
+    },
+    {
+      "workers": 1,
+      "jobs": 100,
+      "seconds": 2.8715218999423087,
+      "jobs_per_second": 34.82473875682755
+    }
+  ]
+}
