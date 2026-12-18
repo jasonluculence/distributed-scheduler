@@ -5,3 +5,10 @@ __pycache__/
 .venv/
 timeline.html
 local/
+
+node_modules/
+dist/
+test-results/
+playwright-report/
+.ruff_cache/
+*.db*

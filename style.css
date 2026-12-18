@@ -1,0 +1,391 @@
+* {
+  box-sizing: border-box;
+}
+body {
+  margin: 0;
+  color: var(--ink, #182532);
+  background: var(--bg, #f6f7fa);
+  font:
+    14px/1.55 system-ui,
+    sans-serif;
+  --card: white;
+  --line: #dbe1e9;
+  --muted: #596878;
+  --soft: #f0f3f8;
+  --ok: #08745b;
+  --bad: #b43527;
+  --accent: #5146c9;
+}
+header {
+  border-bottom: 1px solid var(--line);
+  background: var(--card);
+}
+nav,
+main,
+footer {
+  width: min(1210px, 92%);
+  margin: auto;
+}
+nav,
+nav b,
+footer,
+.row,
+.tabs,
+button,
+a,
+.end {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+nav {
+  min-height: 72px;
+  padding: 12px 0;
+}
+nav b {
+  font-size: 20px;
+  letter-spacing: -0.7px;
+}
+nav b svg {
+  color: var(--accent);
+}
+nav span {
+  padding-left: 16px;
+  border-left: 1px solid var(--line);
+  margin-left: 6px;
+}
+nav span,
+p,
+small,
+footer,
+.muted,
+.metric span {
+  color: var(--muted);
+}
+.end {
+  margin-left: auto;
+}
+main {
+  padding: 36px 0 64px;
+  min-height: 82vh;
+}
+footer {
+  border-top: 1px solid var(--line);
+  padding: 20px 0;
+  justify-content: space-between;
+  font-size: 12px;
+}
+a {
+  color: var(--accent);
+  text-decoration: none;
+  gap: 4px;
+}
+button,
+input,
+select,
+textarea {
+  font: inherit;
+  color: inherit;
+  border-radius: 8px;
+  border: 1px solid var(--line);
+  background: var(--card);
+  padding: 9px 13px;
+  min-width: 0;
+  max-width: 100%;
+}
+button,
+select {
+  cursor: pointer;
+}
+button {
+  gap: 7px;
+  justify-content: center;
+  font-weight: 550;
+  font-size: 13px;
+}
+button:hover:not(:disabled),
+input:hover,
+select:hover {
+  border-color: var(--accent);
+}
+button:disabled {
+  opacity: 0.52;
+  cursor: default;
+}
+button.primary {
+  background: var(--accent);
+  color: var(--on, white);
+  border-color: var(--accent);
+}
+button.primary:hover {
+  filter: brightness(1.12);
+}
+:focus-visible {
+  outline: 3px solid var(--accent);
+  outline-offset: 3px;
+}
+input[type="checkbox"] {
+  accent-color: var(--accent);
+}
+textarea {
+  resize: vertical;
+  width: 100%;
+  display: block;
+  margin: 6px 0 12px;
+}
+label {
+  font-weight: 550;
+  display: block;
+}
+label > input:not([type="checkbox"]),
+label > select {
+  width: 100%;
+  display: block;
+  margin: 5px 0 12px;
+  font-weight: 400;
+}
+h1,
+h2,
+h3,
+p {
+  margin: 0;
+}
+h1 {
+  font-size: clamp(27px, 3vw, 37px);
+  line-height: 1.18;
+  letter-spacing: -1.4px;
+  margin: 6px 0 10px;
+}
+h2 {
+  font-size: 18px;
+  letter-spacing: -0.45px;
+}
+h3 {
+  font-size: 15px;
+}
+small,
+.tag {
+  font-size: 12px;
+  font-weight: 550;
+}
+small {
+  text-transform: uppercase;
+  letter-spacing: 1.1px;
+  font-size: 11px;
+}
+.grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 14px;
+  margin: 26px 0 20px;
+}
+section,
+article,
+aside {
+  border-radius: 13px;
+  background: var(--card);
+  border: 1px solid var(--line);
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+section,
+aside,
+.pad {
+  padding: 20px;
+}
+section strong {
+  display: block;
+  font-size: 30px;
+  letter-spacing: -1px;
+  margin: 2px 0;
+  font-variant-numeric: tabular-nums;
+}
+.metric span {
+  font-size: 13px;
+}
+.split,
+.pair {
+  display: grid;
+  gap: 18px;
+  grid-template-columns: minmax(0, 1.45fr) minmax(0, 1fr);
+  align-items: start;
+}
+.pair {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+.pair > *,
+.row > * {
+  min-width: 0;
+}
+.stack {
+  display: grid;
+  gap: 14px;
+  min-width: 0;
+}
+.line {
+  border-top: 1px solid var(--line);
+  padding: 15px 20px;
+}
+.line:hover {
+  background: var(--soft);
+}
+.tag {
+  padding: 4px 9px;
+  border-radius: 6px;
+  background: var(--soft);
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+.bad,
+[role="alert"] {
+  color: var(--bad);
+}
+.ok {
+  color: var(--ok);
+}
+.tag.ok,
+.tag.bad {
+  background: color-mix(in srgb, currentColor 9%, var(--card));
+}
+[role="alert"] {
+  padding: 12px 14px;
+  margin-bottom: 16px;
+  background: var(--card);
+  border: 1px solid currentColor;
+  border-radius: 8px;
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  overflow-wrap: anywhere;
+}
+pre,
+code,
+.mono {
+  font:
+    13px/1.6 ui-monospace,
+    Consolas,
+    monospace;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+pre,
+.box {
+  padding: 13px;
+  background: var(--soft);
+  border-radius: 8px;
+  margin: 0;
+}
+.tabs {
+  gap: 4px;
+}
+.tabs button {
+  border-color: transparent;
+  color: var(--muted);
+  background: transparent;
+}
+.tabs [aria-pressed="true"],
+button.selected {
+  background: var(--soft);
+  color: var(--accent);
+}
+.scroll {
+  overflow: auto;
+}
+table {
+  width: 100%;
+  border-collapse: collapse;
+  text-align: left;
+  font-variant-numeric: tabular-nums;
+}
+td,
+th {
+  padding: 13px 18px;
+  border-top: 1px solid var(--line);
+  white-space: nowrap;
+}
+th {
+  font-size: 12px;
+  color: var(--muted);
+  font-weight: 550;
+  background: var(--soft);
+}
+.track {
+  height: 8px;
+  background: var(--soft);
+  border-radius: 4px;
+  overflow: hidden;
+}
+.bar {
+  height: 100%;
+  background: var(--accent);
+  border-radius: 4px;
+}
+dialog {
+  background: var(--card);
+  color: inherit;
+  padding: 24px;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  width: min(510px, 94vw);
+}
+dialog::backdrop {
+  background: #10162a77;
+}
+@media (max-width: 860px) {
+  .split {
+    grid-template-columns: 1fr;
+  }
+  .grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+  }
+  nav span {
+    display: none;
+  }
+  .pad,
+  section,
+  aside {
+    padding: 14px;
+  }
+  main {
+    padding-top: 22px;
+  }
+  .line {
+    padding: 13px;
+  }
+  .end {
+    gap: 5px;
+  }
+}
+@media (max-width: 560px) {
+  .pair {
+    grid-template-columns: 1fr;
+  }
+  nav .end {
+    width: 100%;
+    margin-left: 0;
+  }
+  .metric strong {
+    font-size: 23px;
+  }
+  .metric span {
+    font-size: 12px;
+  }
+  .row {
+    gap: 8px;
+  }
+  input,
+  select,
+  textarea {
+    font-size: 16px;
+  }
+  .tabs button {
+    padding: 7px;
+  }
+  header nav {
+    gap: 12px;
+  }
+}

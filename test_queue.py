@@ -1,11 +1,12 @@
-import unittest
 import io
 import json
-from types import SimpleNamespace
-from unittest.mock import Mock
+import unittest
 from concurrent.futures import ThreadPoolExecutor
 from tempfile import TemporaryDirectory
 from threading import Thread
+from types import SimpleNamespace
+from unittest.mock import Mock
+
 from scheduler import Handler, Queue, rpc, server
 from worker import drain
 
@@ -29,7 +30,9 @@ class TestQueue(unittest.TestCase):
 
     def test_race(self):
         with ThreadPoolExecutor(8) as pool:
-            self.assertEqual(sum(map(bool, pool.map(lambda _: self.q.claim(), range(16)))), 1)
+            self.assertEqual(
+                sum(map(bool, pool.map(lambda _: self.q.claim(), range(16)))), 1
+            )
 
     def test_stale_completion(self):
         old = self.q.claim()["token"]
@@ -51,7 +54,7 @@ class TestQueue(unittest.TestCase):
             token = self.q.claim()["token"]
             self.q.update("a", token, "fail")
             self.assertIsNone(self.q.claim())
-            self.now += 2**(i+1)
+            self.now += 2 ** (i + 1)
         self.assertEqual(self.q.status("a")["state"], "dead")
 
     def test_crashes(self):
@@ -73,7 +76,9 @@ class TestQueue(unittest.TestCase):
             return json.loads(response.split(b"\r\n\r\n")[1])
 
         job = request("claim")
-        self.assertTrue(request("update", id="a", token=job["token"], action="done", result=25))
+        self.assertTrue(
+            request("update", id="a", token=job["token"], action="done", result=25)
+        )
         self.assertEqual(request("status", id="a")["state"], "done")
 
     def test_transport(self):

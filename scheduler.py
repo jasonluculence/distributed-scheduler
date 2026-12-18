@@ -1,4 +1,5 @@
 """Durable single-coordinator queue with remote workers on loopback."""
+
 import json
 import sqlite3
 import time
@@ -30,30 +31,47 @@ class Queue:
     def submit(self, id, payload):
         data = json.dumps(payload, sort_keys=True)
         with self.transaction() as db:
-            db.execute("INSERT OR IGNORE INTO jobs(id,payload) VALUES (?,?)", (id, data))
-            if db.execute("SELECT payload FROM jobs WHERE id=?", (id,)).fetchone()[0] != data:
+            db.execute(
+                "INSERT OR IGNORE INTO jobs(id,payload) VALUES (?,?)", (id, data)
+            )
+            if (
+                db.execute("SELECT payload FROM jobs WHERE id=?", (id,)).fetchone()[0]
+                != data
+            ):
                 raise ValueError("Conflicting idempotency key")
         return id
 
     def claim(self):
         with self.transaction() as db:
             now = self.clock()
-            db.execute("""UPDATE jobs SET state='dead', token=NULL
-                          WHERE state='leased' AND attempts>=3 AND due<=?""", (now,))
-            row = db.execute("""SELECT * FROM jobs WHERE state IN ('ready','leased')
-                                AND due<=? ORDER BY due,rowid LIMIT 1""", (now,)).fetchone()
+            db.execute(
+                """UPDATE jobs SET state='dead', token=NULL
+                          WHERE state='leased' AND attempts>=3 AND due<=?""",
+                (now,),
+            )
+            row = db.execute(
+                """SELECT * FROM jobs WHERE state IN ('ready','leased')
+                                AND due<=? ORDER BY due,rowid LIMIT 1""",
+                (now,),
+            ).fetchone()
             if row is None:
                 return None
             token = uuid.uuid4().hex
-            db.execute("""UPDATE jobs SET state='leased',token=?,due=?,attempts=attempts+1
-                          WHERE id=?""", (token, now + 30, row["id"]))
+            db.execute(
+                """UPDATE jobs SET state='leased',token=?,due=?,attempts=attempts+1
+                          WHERE id=?""",
+                (token, now + 30, row["id"]),
+            )
             return dict(id=row["id"], payload=json.loads(row["payload"]), token=token)
 
     def update(self, id, token, action, result=None):
         with self.transaction() as db:
             now = self.clock()
-            row = db.execute("""SELECT attempts FROM jobs WHERE id=? AND state='leased'
-                                AND token=? AND due>?""", (id, token, now)).fetchone()
+            row = db.execute(
+                """SELECT attempts FROM jobs WHERE id=? AND state='leased'
+                                AND token=? AND due>?""",
+                (id, token, now),
+            ).fetchone()
             if not row:
                 return False
             attempt = row[0]
@@ -62,21 +80,29 @@ class Queue:
                 return True
             if action not in ("done", "fail"):
                 raise ValueError("Unknown action")
-            state = "done" if action == "done" else ("dead" if attempt >= 3 else "ready")
-            db.execute("UPDATE jobs SET state=?,due=?,token=NULL,result=? WHERE id=?",
-                       (state, now + 2**attempt, json.dumps(result), id))
+            state = (
+                "done" if action == "done" else ("dead" if attempt >= 3 else "ready")
+            )
+            db.execute(
+                "UPDATE jobs SET state=?,due=?,token=NULL,result=? WHERE id=?",
+                (state, now + 2**attempt, json.dumps(result), id),
+            )
             return True
 
     def status(self, id):
         with self.transaction() as db:
-            row = db.execute("SELECT state,attempts,result FROM jobs WHERE id=?", (id,)).fetchone()
+            row = db.execute(
+                "SELECT state,attempts,result FROM jobs WHERE id=?", (id,)
+            ).fetchone()
             return dict(row) if row else None
 
 
 class Handler(BaseHTTPRequestHandler):
     def do_POST(self):
-        routes = {"/" + key: getattr(self.server.queue, key)
-                  for key in ("submit", "claim", "update", "status")}
+        routes = {
+            "/" + key: getattr(self.server.queue, key)
+            for key in ("submit", "claim", "update", "status")
+        }
         if self.path not in routes:
             return self.send_error(404)
         try:

@@ -1,0 +1,33 @@
+body {
+  --bg: #10151e;
+  --card: #19212f;
+  --ink: #ecf1f9;
+  --muted: #a9b8cd;
+  --line: #303c50;
+  --accent: #b3ed79;
+  --on: #172614;
+  --soft: #253246;
+  --bad: #ff917d;
+  --ok: #b3ed79;
+  color-scheme: dark;
+}
+.clock b {
+  font-size: 17px;
+}
+.hint {
+  margin: 24px 0 16px;
+  background: linear-gradient(110deg, #203a34, #172731);
+  border-color: #345343;
+}
+.hint p {
+  color: #d4e6dc;
+}
+.hint b {
+  color: var(--accent);
+}
+.stack code {
+  color: #b7caf8;
+}
+.line b {
+  font-weight: 500;
+}
