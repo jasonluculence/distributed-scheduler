@@ -30,3 +30,13 @@ jobs:
           path: preview.png
           if-no-files-found: error
           retention-days: 7
+      - name: Return the isolated browser screenshot for release review
+        if: github.ref == 'refs/heads/live-workflows'
+        run: |
+          python - <<'PY'
+          import base64
+          from pathlib import Path
+          image = base64.b64encode(Path('preview.png').read_bytes()).decode()
+          for start in range(0, len(image), 2048):
+              print('PREVIEW_PNG', start, image[start:start+2048])
+          PY
