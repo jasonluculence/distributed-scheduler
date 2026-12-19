@@ -1,14 +1,19 @@
 # Leaseboard
 
-Reproduce an expired job lease without sleeping or killing a process. The web simulator drives the same SQLite queue as the HTTP worker using two simulated workers and a manually advanced clock.
+Submit integer workloads, monitor worker heartbeats and inspect stored results. The coordinator uses durable SQLite transactions and real wall-clock leases. FastAPI starts an independent worker process by default. No job runs until you submit one.
 
-**Try it.** Click **Run late worker demo**. Worker A claims the batch, its 30-second lease expires and B reclaims it. A tries to complete the work. Check the rejected response, then click **Complete** on B. The stored result is 25. Submit another job and try renewing its lease before the deadline.
+Choose **Summary statistics** for count, total, min, max and median, or **Sum of squares** for an exact integer result. Paste up to 10,000 integers with up to eight digits each. For safe retries supply the same job ID and payload. A reused ID with different data is rejected. Leave the ID blank for a new job each time.
 
-The web experiment lives in a temporary database per process. Restart the web server to reset it. One operator, one server process, 200 jobs and the latest 200 events. Only explicit actions advance simulated time. An expired row becomes eligible immediately and is reassigned or retired on the next claim. The export omits lease tokens.
+The visible dashboard polls every two seconds. It shows 100 recent jobs and 80 recent lifecycle records. Counts cover the complete queue. The JSON snapshot excludes payloads and lease tokens. Job IDs and results are included.
 
-For real process boundaries use the separate worker and coordinator below. They use wall time and a persistent database. These are local experiments, with no distributed consensus, cloud broker or exactly-once guarantee.
+## Operations
 
-![Desktop view using example data](preview.png)
+- Set `APP_DB` to a persistent SQLite path (default `queue.db`). Keep one coordinator on one trusted host. Use SQLite 3.35 or newer.
+- Set `QUEUE_WORKERS` to 0–8 before launch. Each process sends a heartbeat every two seconds while polling. Additional consumers can join with `python worker.py --watch` and the same database path. Workers absent for eight seconds drop from the online list.
+- POST JSON to `/api/jobs` with `id`, `operation` (summary or squares) and `values`. GET the same path for a dashboard snapshot. If a worker exits mid-job the lease expires after 30 seconds. A running consumer can then recover it. Replace failed workers manually.
+- There is no arbitrary command execution, automatic data retention policy, multi-host replication or exactly-once guarantee. Keep the service on loopback. The deterministic clock is confined to tests.
+
+![Completed worker job in the browser test](preview.png)
 
 ## Run locally
 
@@ -35,7 +40,7 @@ CI builds the TypeScript client, runs API and domain tests and exercises the bro
 
 ## Under the hood
 
-Run independent worker processes against one loopback coordinator. SQLite holds job state across restarts. The sample worker computes the sum of squares.
+The optional standalone HTTP coordinator below supports the original one-shot command-line workflow. Use a separate working directory for an isolated queue. It shares the default queue.db file if started in the same directory as the dashboard. Stop dashboard workers first to run the one-shot example.
 
 ## Run
 

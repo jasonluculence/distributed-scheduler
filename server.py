@@ -1,104 +1,75 @@
-"""Interactive deterministic experiments using the same Queue as the worker."""
-
-import threading
+"""Durable local queue control plane. Workers run in separate OS processes."""
+import os
+import sqlite3
+import subprocess
+import sys
+import time
+from contextlib import asynccontextmanager, closing
 from pathlib import Path
-from typing import Literal
+from typing import Annotated, Literal
 
+from fastapi import Request
 from pydantic import BaseModel, Field
 
-from base import app
+from base import ROOT, app
 from scheduler import Queue
 
 
-class Step(BaseModel):
-    action: Literal["submit", "claim", "done", "fail", "heartbeat", "advance"]
-    worker: Literal["A", "B"] = "A"
-    job: str = Field(default="batch-1", pattern=r"^[a-zA-Z0-9_-]{1,40}$")
-    values: list[int] = Field(default=[3, 4], min_length=1, max_length=32)
-    seconds: int = Field(default=30, ge=1, le=3600)
+class Submission(BaseModel):
+    id: str = Field(pattern=r"^[A-Za-z0-9_-]{1,64}$")
+    operation: Literal["squares", "summary"]
+    values: list[Annotated[int, Field(strict=True, ge=-99999999, le=99999999)]] = Field(min_length=1, max_length=10000)
 
 
-class Lab:
-    """One serialized simulation per server process. An experiment starts empty."""
+@asynccontextmanager
+async def lifespan(application):
+    path = Path(os.getenv("APP_DB", "queue.db")).resolve()
+    path.parent.mkdir(parents=True, exist_ok=True)
+    application.state.queue = Queue(str(path))
+    count = int(os.getenv("QUEUE_WORKERS", "1"))
+    if not 0 <= count <= 8:
+        raise ValueError("QUEUE_WORKERS must be between 0 and 8")
+    workers = []
+    try:
+        for _ in range(count):
+            workers.append(subprocess.Popen(
+                [sys.executable, str(ROOT / "worker.py"), "--watch"],
+                env={**os.environ, "APP_DB": str(path)}
+            ))
+        yield
+    finally:
+        for proc in workers:
+            if proc.poll() is None:
+                proc.terminate()
+            try:
+                proc.wait(timeout=3)
+            except subprocess.TimeoutExpired:
+                proc.kill()
+                proc.wait()
 
-    def __init__(self):
-        import tempfile
 
-        self.directory = tempfile.TemporaryDirectory()
-        self.lock = threading.Lock()
-        self.tick = 0
-        self.events = []
-        self.slots = {}
-        self.queue = Queue(str(Path(self.directory.name) / "lab.db"), lambda: self.tick)
+app.router.lifespan_context = lifespan
 
-    def step(self, cmd):
-        with self.lock:
-            action = cmd.action
-            worker = cmd.worker
-            job = self.slots.get(worker)
-            name = None
-            success = True
-            if action == "advance":
-                self.tick += cmd.seconds
-                detail = f"Clock advanced {cmd.seconds}s"
-            elif action == "submit":
-                with self.queue.transaction() as db:
-                    if db.execute("SELECT count(*) FROM jobs").fetchone()[0] >= 200:
-                        raise ValueError("Start a new session for more jobs")
-                name = self.queue.submit(cmd.job, cmd.values)
-                detail = "Submission acknowledged"
-            elif action == "claim":
-                if job:
-                    raise ValueError("Finish or fail the current lease first")
-                lease = self.queue.claim()
-                if lease:
-                    self.slots[worker] = lease
-                    name = lease["id"]
-                    detail = f"{worker} claimed a 30s lease"
-                else:
-                    detail = f"No work available for {worker}"
-            else:
-                if not job:
-                    raise ValueError("Worker has no job")
-                name = job["id"]
-                result = (
-                    sum(x * x for x in job["payload"]) if action == "done" else None
-                )
-                success = self.queue.update(name, job["token"], action, result)
-                if action != "heartbeat" or not success:
-                    del self.slots[worker]
-                detail = f"{worker} / {action} / " + (
-                    "accepted" if success else "rejected stale lease"
-                )
-            self.events.append(dict(at=self.tick, job=name, detail=detail, ok=success))
-            self.events = self.events[-200:]
-            return self.snapshot()
 
-    def snapshot(self):
-        with self.queue.transaction() as db:
-            rows = [
-                dict(r)
-                for r in db.execute(
-                    "SELECT id,state,attempts,due,result,payload FROM jobs ORDER BY rowid DESC"
-                )
-            ]
+@app.post("/api/jobs")
+def submit(data: Submission, request: Request):
+    payload = data.values if data.operation == "squares" else data.model_dump(exclude={"id"})
+    return {"id": request.app.state.queue.submit(data.id, payload)}
+
+
+@app.get("/api/jobs")
+def snapshot(request: Request):
+    queue = request.app.state.queue
+    with closing(sqlite3.connect(queue.path)) as db:
+        db.row_factory = sqlite3.Row
+        db.execute("BEGIN")
+        now = time.time()
+        def rows(statement, args=()):
+            return [dict(row) for row in db.execute(statement, args)]
         return dict(
-            now=self.tick,
-            workers={w: j["id"] for w, j in self.slots.items()},
-            events=self.events[::-1],
-            jobs=rows,
+            now=now,
+            jobs=rows("SELECT id,state,due,attempts,result FROM jobs ORDER BY rowid DESC LIMIT 100"),
+            totals={r["state"]: r["n"] for r in rows("SELECT state,count(*) AS n FROM jobs GROUP BY state")},
+            workers=rows("SELECT name,seen FROM workers WHERE seen >= ? ORDER BY name", (now-8,)),
+            events=rows("SELECT seq,at,job,action FROM lifecycle ORDER BY seq DESC LIMIT 80")
         )
-
-
-lab = Lab()
-
-
-@app.get("/api/lab")
-def status():
-    with lab.lock:
-        return lab.snapshot()
-
-
-@app.post("/api/lab")
-def apply(step: Step):
-    return lab.step(step)

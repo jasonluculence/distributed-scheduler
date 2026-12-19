@@ -19,7 +19,7 @@ export async function api<T>(path: string, data?: unknown): Promise<T> {
     throw new Error(
       typeof detail === "string"
         ? detail
-        : "Check your input or retry (" + r.status + ")",
+        : "Check the request fields or retry (" + r.status + ")",
     );
   }
   return r.json();
@@ -68,7 +68,7 @@ export function Shell({
         {children}
       </main>
       <footer>
-        Local workspace · Data stays on this machine{" "}
+        Local workspace{" "}
         <a href="/api/health" target="_blank" rel="noreferrer">
           Service status <ArrowUpRight size={14} />
         </a>
