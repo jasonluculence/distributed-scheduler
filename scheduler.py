@@ -19,6 +19,12 @@ class Queue:
                   attempts INTEGER DEFAULT 0, due REAL DEFAULT 0, token TEXT, result TEXT
                 );
                 CREATE INDEX IF NOT EXISTS available ON jobs(state,due);
+                CREATE TABLE IF NOT EXISTS lifecycle(
+                  seq INTEGER PRIMARY KEY, at REAL, job TEXT, action TEXT
+                );
+                CREATE TABLE IF NOT EXISTS workers(
+                  name TEXT PRIMARY KEY, seen REAL
+                );
             """)
 
     @contextmanager
@@ -31,7 +37,7 @@ class Queue:
     def submit(self, id, payload):
         data = json.dumps(payload, sort_keys=True)
         with self.transaction() as db:
-            db.execute(
+            cur = db.execute(
                 "INSERT OR IGNORE INTO jobs(id,payload) VALUES (?,?)", (id, data)
             )
             if (
@@ -39,16 +45,30 @@ class Queue:
                 != data
             ):
                 raise ValueError("Conflicting idempotency key")
+            if cur.rowcount:
+                self.record(db, id, "submitted")
         return id
 
-    def claim(self):
+    def record(self, db, key, action):
+        db.execute("INSERT INTO lifecycle(at,job,action) VALUES (?,?,?)",
+                   (self.clock(), key, action))
+
+    def pulse(self, name):
         with self.transaction() as db:
             now = self.clock()
-            db.execute(
+            db.execute("DELETE FROM workers WHERE seen < ?", (now - 60,))
+            db.execute("INSERT INTO workers VALUES (?,?) ON CONFLICT(name) DO UPDATE SET seen=excluded.seen", (name,now))
+
+    def claim(self, worker="worker"):
+        with self.transaction() as db:
+            now = self.clock()
+            expired = db.execute(
                 """UPDATE jobs SET state='dead', token=NULL
-                          WHERE state='leased' AND attempts>=3 AND due<=?""",
+                          WHERE state='leased' AND attempts>=3 AND due<=? RETURNING id""",
                 (now,),
             )
+            for item in expired.fetchall():
+                self.record(db, item["id"], "dead after final lease expired")
             row = db.execute(
                 """SELECT * FROM jobs WHERE state IN ('ready','leased')
                                 AND due<=? ORDER BY due,rowid LIMIT 1""",
@@ -62,6 +82,7 @@ class Queue:
                           WHERE id=?""",
                 (token, now + 30, row["id"]),
             )
+            self.record(db, row["id"], f"claimed by {worker} / attempt {row['attempts']+1}")
             return dict(id=row["id"], payload=json.loads(row["payload"]), token=token)
 
     def update(self, id, token, action, result=None):
@@ -73,6 +94,7 @@ class Queue:
                 (id, token, now),
             ).fetchone()
             if not row:
+                self.record(db, id, "stale update rejected")
                 return False
             attempt = row[0]
             if action == "heartbeat":
@@ -87,6 +109,7 @@ class Queue:
                 "UPDATE jobs SET state=?,due=?,token=NULL,result=? WHERE id=?",
                 (state, now + 2**attempt, json.dumps(result), id),
             )
+            self.record(db, id, "retry scheduled" if state == "ready" else state)
             return True
 
     def status(self, id):

@@ -9,6 +9,6 @@ module.exports = defineConfig({
   webServer: {
     command: "python -m uvicorn server:app --port 8781",
     url: "http://127.0.0.1:8781/api/health",
-    env: { APP_DB: `local/browser-${process.pid}.db`, DATABASE_URL: "" },
+    env: { APP_DB: `local/browser-${process.pid}-${Date.now()}.db`, DATABASE_URL: "" },
   },
 });
