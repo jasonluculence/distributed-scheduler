@@ -54,10 +54,26 @@ class Durable(TestCase):
             q.submit("normal",[1])
             now+=1
             q.submit("urgent",[2],2)
-            self.assertEqual(q.claim()["id"],"urgent")
+            first=q.claim()
+            self.assertEqual(first["id"],"urgent")
+            self.assertTrue(q.update(first["id"],first["token"],"done"))
             now+=61
             q.submit("later",[3],2)
             self.assertEqual(q.claim()["id"],"normal")
+
+    def test_reclaim_keeps_original_rank(self):
+        from scheduler import Queue
+        with TemporaryDirectory() as tmp:
+            now=100
+            q=Queue(tmp+"/queue.db",lambda:now)
+            q.submit("normal",[1])
+            q.submit("urgent",[2],2)
+            original=q.claim()
+            now+=31
+            retry=q.claim()
+            self.assertEqual(retry["id"],"urgent")
+            self.assertNotEqual(retry["token"],original["token"])
+            self.assertFalse(q.update("urgent",original["token"],"done"))
 
     def test_legacy_migration(self):
         import sqlite3
