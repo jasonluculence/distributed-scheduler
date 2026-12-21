@@ -6,11 +6,19 @@ Choose **Summary statistics** for count, total, min, max and median, or **Sum of
 
 The visible dashboard polls every two seconds. It shows 100 recent jobs and 80 recent lifecycle records. Counts cover the complete queue. The JSON snapshot excludes payloads and lease tokens. Job IDs and results are included.
 
+## Latency reports and scheduling
+
+Paste a batch of whole-millisecond timings from an application log and choose **Latency budget**. The worker calculates median, nearest-rank p95 and p99, over-budget count and compliance percentage. Values equal to the budget pass. The API accepts operation `latency`, nonnegative integer `values` and a positive integer `budget` in milliseconds.
+
+Priority 0, 1 or 2 gives a job a 0, 30 or 60 second head start. Eligible jobs sort by submission time minus that head start, then insertion order. A new urgent arrival cannot overtake normal work older than a minute. Retries retain their original rank after backoff. Replaying an ID requires the same priority and effective payload. Pre-upgrade jobs retain precedence with submission time zero. Stop old processes and back up the database before upgrading.
+
+The coordinator monitors its children every half second. It replaces an exited worker and backs off repeated failures up to 30 seconds. A replacement waits for lease expiry before reclaiming abandoned work. The dashboard reports replacement counts since startup. Hung processes still need operator intervention. The service test terminates a managed child and requires the replacement to complete a report.
+
 ## Operations
 
 - Set `APP_DB` to a persistent SQLite path (default `queue.db`). Keep one coordinator on one trusted host. Use SQLite 3.35 or newer.
 - Set `QUEUE_WORKERS` to 0–8 before launch. Each process sends a heartbeat every two seconds while polling. Additional consumers can join with `python worker.py --watch` and the same database path. Workers absent for eight seconds drop from the online list.
-- POST JSON to `/api/jobs` with `id`, `operation` (summary or squares) and `values`. GET the same path for a dashboard snapshot. If a worker exits mid-job the lease expires after 30 seconds. A running consumer can then recover it. Replace failed workers manually.
+- POST JSON to `/api/jobs` with `id`, `operation` (summary, latency or squares) and `values`. GET the same path for a dashboard snapshot. If a worker exits mid-job the lease expires after 30 seconds. A running consumer can then recover it. Independently launched workers need external supervision.
 - There is no arbitrary command execution, automatic data retention policy, multi-host replication or exactly-once guarantee. Keep the service on loopback. The deterministic clock is confined to tests.
 
 ![Completed worker job in the browser test](preview.png)
