@@ -5,6 +5,7 @@ import time
 import uuid
 from pathlib import Path
 from statistics import median
+from math import ceil
 from scheduler import Queue, rpc
 
 
@@ -12,6 +13,15 @@ def calculate(payload):
     if isinstance(payload, list):
         return sum(int(x) ** 2 for x in payload)
     values = payload["values"]
+    if payload["operation"] == "latency":
+        ordered = sorted(values)
+        budget = payload["budget"]
+        missed = sum(v > budget for v in values)
+        return dict(requests=len(values), p50_ms=median(ordered),
+                    p95_ms=ordered[ceil(.95*len(values))-1],
+                    p99_ms=ordered[ceil(.99*len(values))-1],
+                    budget_ms=budget, over_budget=missed,
+                    within_percent=round(100*(1-missed/len(values)),3))
     if payload["operation"] != "summary" or not values:
         raise ValueError("Unknown job")
     return dict(count=len(values), minimum=min(values), maximum=max(values),

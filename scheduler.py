@@ -27,6 +27,14 @@ class Queue:
                 );
             """)
 
+        # Serialize migrations with worker startup, including existing queue files.
+        with self.transaction() as db:
+            fields = {r["name"] for r in db.execute("PRAGMA table_info(jobs)")}
+            if "priority" not in fields:
+                db.execute("ALTER TABLE jobs ADD COLUMN priority INTEGER NOT NULL DEFAULT 0")
+            if "submitted" not in fields:
+                db.execute("ALTER TABLE jobs ADD COLUMN submitted REAL NOT NULL DEFAULT 0")
+
     @contextmanager
     def transaction(self):
         with closing(sqlite3.connect(self.path, timeout=10)) as db, db:
@@ -34,15 +42,17 @@ class Queue:
             db.execute("BEGIN IMMEDIATE")
             yield db
 
-    def submit(self, id, payload):
+    def submit(self, id, payload, priority=0):
+        if type(priority) is not int or priority not in (0,1,2):
+            raise ValueError("Priority must be 0, 1 or 2")
         data = json.dumps(payload, sort_keys=True)
         with self.transaction() as db:
             cur = db.execute(
-                "INSERT OR IGNORE INTO jobs(id,payload) VALUES (?,?)", (id, data)
+                "INSERT OR IGNORE INTO jobs(id,payload,priority,submitted) VALUES (?,?,?,?)", (id, data,priority,self.clock())
             )
             if (
-                db.execute("SELECT payload FROM jobs WHERE id=?", (id,)).fetchone()[0]
-                != data
+                tuple(db.execute("SELECT payload,priority FROM jobs WHERE id=?", (id,)).fetchone())
+                != (data,priority)
             ):
                 raise ValueError("Conflicting idempotency key")
             if cur.rowcount:
@@ -71,7 +81,7 @@ class Queue:
                 self.record(db, item["id"], "dead after final lease expired")
             row = db.execute(
                 """SELECT * FROM jobs WHERE state IN ('ready','leased')
-                                AND due<=? ORDER BY due,rowid LIMIT 1""",
+                                AND due<=? ORDER BY submitted - 30*priority, rowid LIMIT 1""",
                 (now,),
             ).fetchone()
             if row is None:

@@ -4,14 +4,15 @@ import { Shell, Metric, api, Export, start } from "./common";
 import "./queue.css";
 
 type Snapshot = {
-  now: number;
+  now: number; restarts:number;
   totals: Record<string,number>;
   events: {seq:number,at:number,job:string,action:string}[];
-  jobs: {id:string, state:string, due:number, attempts:number, result:string|null}[];
+  jobs: {id:string,priority:number, state:string, due:number, attempts:number, result:string|null}[];
   workers: {name:string, seen:number}[];
 };
 
 function App() {
+  const [operation,change] = useState("summary");
   const [data,set] = useState<Snapshot>();
   const [busy,lock] = useState(false);
   const [error,fail] = useState("");
@@ -50,8 +51,8 @@ function App() {
     }
     lock(true);
     try {
-      await api("jobs",{id, operation:f.get("operation"),values:parts.map(Number)});
-      form.reset();info("Acknowledged · "+id);await refresh();
+      await api("jobs",{id, operation,priority:Number(f.get("priority")),budget:Number(f.get("budget")||1000),values:parts.map(Number)});
+      form.reset();change("summary");info("Acknowledged · "+id);await refresh();
     } catch(e) {fail(String(e))}
     finally {lock(false)}
   }
@@ -66,7 +67,7 @@ function App() {
       <div className="end"><Activity size={16}/>{offline?"Offline":data?"Updated "+new Date(data.now*1000).toLocaleTimeString():"Connecting"}</div>
     </div>
     <div className="grid">
-      <Metric label="Online workers" value={data?.workers.length??"–"} sub="Seen in the last 8 seconds"/>
+      <Metric label="Online workers" value={data?.workers.length??"–"} sub={(data?.restarts??0)+" managed restarts"}/>
       <Metric label="Outstanding" value={(totals.ready||0)+(totals.leased||0)} sub={(totals.leased||0)+" leased"}/>
       <Metric label="Completed" value={totals.done||0} sub="Stored results"/>
       <Metric label="Dead letters" value={totals.dead||0} sub="Retry budget exhausted"/>
@@ -76,17 +77,19 @@ function App() {
       <div className="stack">
         <section><form onSubmit={e=>{e.preventDefault();void submit(e.currentTarget)}}>
           <div className="pair">
-            <label>Operation<select name="operation"><option value="summary">Summary statistics</option><option value="squares">Sum of squares</option></select></label>
+            <label>Operation<select name="operation" value={operation} onChange={e=>change(e.target.value)}><option value="latency">Latency budget</option><option value="summary">Summary statistics</option><option value="squares">Sum of squares</option></select></label>
             <label>Job ID (optional)<input name="id" placeholder="Generate a unique ID" maxLength={64} /></label>
           </div>
-          <label>Integers<textarea name="values" required placeholder="Paste comma or whitespace separated values"/></label>
+          <div className="pair"><label>Priority<select name="priority"><option value="0">Normal</option><option value="1">Elevated</option><option value="2">Urgent</option></select></label>
+            {operation==="latency"&&<label>Budget (ms)<input name="budget" type="number" min={1} max={99999999} defaultValue={1000} required/></label>}</div>
+          <label>{operation==="latency"?"Request latencies (ms)":"Integers"}<textarea name="values" required placeholder="Paste comma or whitespace separated values"/></label>
           <div className="row"><button className="primary" disabled={busy||offline}><Plus size={16}/>Submit job</button>
             <span role="status">{message}</span></div>
         </form></section>
         <article><div className="pad row"><h2>Recent jobs</h2><small className="end">Newest 100</small></div>
           {(data?.jobs||[]).map(j=><div className="line" key={j.id}>
             <div className="row"><code>{j.id}</code><span className={"end tag "+(j.state==="done"?"ok":j.state==="dead"?"bad":"")}>{j.state}</span></div>
-            <p>Attempts · {j.attempts} / 3 {j.state==="leased"||j.state==="ready"&&j.due>0?" · "+Math.max(0,Math.ceil(j.due-data!.now))+" s until eligible":""}</p>
+            <p>{["Normal","Elevated","Urgent"][j.priority]} · Attempts · {j.attempts} / 3 {j.state==="leased"||j.state==="ready"&&j.due>0?" · "+Math.max(0,Math.ceil(j.due-data!.now))+" s until eligible":""}</p>
             {j.state==="done"&&<pre>{j.result}</pre>}
           </div>)}
           {data&&!data.jobs.length&&<p className="line">No jobs submitted.</p>}

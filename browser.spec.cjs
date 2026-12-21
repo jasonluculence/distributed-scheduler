@@ -21,3 +21,12 @@ test("submit, wait for a separate worker, reload and check duplicate protection"
   await page.getByText("Submit job").click();
   await expect(page.getByRole("alert")).toContainText("Conflicting");
 });
+test("latency report",async({page})=>{
+  await page.goto("/");
+  await page.getByLabel("Operation").selectOption("latency");
+  await page.getByLabel("Priority").selectOption("2");
+  await page.getByLabel("Budget (ms)").fill("300");
+  await page.getByLabel("Request latencies").fill("121,302,751,80");
+  await page.getByText("Submit job").click();
+  await expect(page.locator("pre").filter({hasText:'"p95_ms": 751'})).toBeVisible({timeout:15000});
+});
