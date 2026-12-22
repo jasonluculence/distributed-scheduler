@@ -1,0 +1,151 @@
+{
+  "logical_cpus": 4,
+  "runs": [
+    {
+      "workers": 1,
+      "size": 1,
+      "jobs": 600,
+      "ready_seconds": 0.05885286000000178,
+      "drain_seconds": 0.6504997629999707,
+      "elapsed_seconds": 0.7093526229999725,
+      "claim_to_completion_seconds": 0.6496632099151611
+    },
+    {
+      "workers": 4,
+      "size": 8,
+      "jobs": 600,
+      "ready_seconds": 0.08716636899998775,
+      "drain_seconds": 0.12920281899999964,
+      "elapsed_seconds": 0.2163691879999874,
+      "claim_to_completion_seconds": 0.10470223426818848
+    },
+    {
+      "workers": 4,
+      "size": 1,
+      "jobs": 600,
+      "ready_seconds": 0.07963553399997636,
+      "drain_seconds": 0.7164809690000311,
+      "elapsed_seconds": 0.7961165030000075,
+      "claim_to_completion_seconds": 0.7144012451171875
+    },
+    {
+      "workers": 1,
+      "size": 8,
+      "jobs": 600,
+      "ready_seconds": 0.05499193399998603,
+      "drain_seconds": 0.09259434700004476,
+      "elapsed_seconds": 0.1475862810000308,
+      "claim_to_completion_seconds": 0.09179306030273438
+    },
+    {
+      "workers": 4,
+      "size": 8,
+      "jobs": 600,
+      "ready_seconds": 0.08648264499998959,
+      "drain_seconds": 0.12912495400001944,
+      "elapsed_seconds": 0.21560759900000903,
+      "claim_to_completion_seconds": 0.0896918773651123
+    },
+    {
+      "workers": 4,
+      "size": 1,
+      "jobs": 600,
+      "ready_seconds": 0.08141576500003112,
+      "drain_seconds": 0.7298012749999998,
+      "elapsed_seconds": 0.8112170400000309,
+      "claim_to_completion_seconds": 0.6238610744476318
+    },
+    {
+      "workers": 1,
+      "size": 8,
+      "jobs": 600,
+      "ready_seconds": 0.05469073799997659,
+      "drain_seconds": 0.08744074500003762,
+      "elapsed_seconds": 0.1421314830000142,
+      "claim_to_completion_seconds": 0.08656167984008789
+    },
+    {
+      "workers": 1,
+      "size": 1,
+      "jobs": 600,
+      "ready_seconds": 0.05482519200000979,
+      "drain_seconds": 0.5810585919999767,
+      "elapsed_seconds": 0.6358837839999865,
+      "claim_to_completion_seconds": 0.5800330638885498
+    },
+    {
+      "workers": 4,
+      "size": 1,
+      "jobs": 600,
+      "ready_seconds": 0.08709070399999064,
+      "drain_seconds": 0.6630768770000373,
+      "elapsed_seconds": 0.7501675810000279,
+      "claim_to_completion_seconds": 0.6607921123504639
+    },
+    {
+      "workers": 1,
+      "size": 8,
+      "jobs": 600,
+      "ready_seconds": 0.05449664299999313,
+      "drain_seconds": 0.09920328999999128,
+      "elapsed_seconds": 0.1536999329999844,
+      "claim_to_completion_seconds": 0.09832096099853516
+    },
+    {
+      "workers": 1,
+      "size": 1,
+      "jobs": 600,
+      "ready_seconds": 0.05525285900000654,
+      "drain_seconds": 0.6137948599999845,
+      "elapsed_seconds": 0.669047718999991,
+      "claim_to_completion_seconds": 0.6126914024353027
+    },
+    {
+      "workers": 4,
+      "size": 8,
+      "jobs": 600,
+      "ready_seconds": 0.08208643099999335,
+      "drain_seconds": 0.10598171100002673,
+      "elapsed_seconds": 0.1880681420000201,
+      "claim_to_completion_seconds": 0.10468888282775879
+    },
+    {
+      "workers": 1,
+      "size": 8,
+      "jobs": 600,
+      "ready_seconds": 0.05415650600002664,
+      "drain_seconds": 0.09146314800000255,
+      "elapsed_seconds": 0.1456196540000292,
+      "claim_to_completion_seconds": 0.09066414833068848
+    },
+    {
+      "workers": 1,
+      "size": 1,
+      "jobs": 600,
+      "ready_seconds": 0.0545601970000007,
+      "drain_seconds": 0.5746333049999635,
+      "elapsed_seconds": 0.6291935019999642,
+      "claim_to_completion_seconds": 0.5733497142791748
+    },
+    {
+      "workers": 4,
+      "size": 8,
+      "jobs": 600,
+      "ready_seconds": 0.0866975849999676,
+      "drain_seconds": 0.10796154700000216,
+      "elapsed_seconds": 0.19465913199996976,
+      "claim_to_completion_seconds": 0.10667085647583008
+    },
+    {
+      "workers": 4,
+      "size": 1,
+      "jobs": 600,
+      "ready_seconds": 0.08331664000002093,
+      "drain_seconds": 0.7298557699999719,
+      "elapsed_seconds": 0.8131724099999929,
+      "claim_to_completion_seconds": 0.584918737411499
+    }
+  ],
+  "recovered": 8,
+  "recovery_seconds": 30.039952712
+}

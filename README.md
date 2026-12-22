@@ -6,6 +6,25 @@ Choose **Summary statistics** for count, total, min, max and median, or **Sum of
 
 The visible dashboard polls every two seconds. It shows 100 recent jobs and 80 recent lifecycle records. Counts cover the complete queue. The JSON snapshot excludes payloads and lease tokens. Job IDs and results are included.
 
+## Fewer writes per job
+
+The supervised worker reserves up to eight eligible jobs per transaction, computes outside the database lock and writes the results together. Each job keeps its own lease token. Expiry rejects that job even if the rest of the batch is valid. An invalid operation rolls back the transaction. Batch size changes how many tasks are reserved before the next scheduling decision. An interrupted worker can leave the entire batch waiting for lease expiry.
+
+Set `QUEUE_BATCH` from 1 to 32. Use 1 for immediate priority reconsideration or heavier workloads. Leave `QUEUE_WORKERS=1` for small local jobs.
+
+| Workers | Jobs per transaction group | Median jobs/s after startup | Median jobs/s including startup |
+|---|---:|---:|---:|
+| 1 | 1 | 1,005 | 920 |
+| 1 | 8 | 6,520 | 4,093 |
+| 4 | 1 | 830 | 747 |
+| 4 | 8 | 5,102 | 2,933 |
+
+Run `python batch_study.py` to reproduce. In 16 rotated trials on a four-vCPU runner, 9,600 tiny integer jobs returned the expected results on the first attempt. Each configuration ran four times. A process barrier separates startup from draining 600 preloaded jobs. Both rates exclude enqueue time. This compares batch sizes within the same implementation. Four workers still trailed one even after startup, so startup alone cannot explain the difference. The study does not isolate SQLite lock waiting from other scheduling costs.
+
+A separate test left eight leases abandoned. All eight results recovered in 30.04 seconds and the stale acknowledgments were rejected. This does not imply exactly-once external side effects.
+
+[Raw measurements](results/reliability.json) · [measurement job](https://github.com/jasonluculence/distributed-scheduler/actions/runs/50982496068) · [source](https://github.com/jasonluculence/distributed-scheduler/tree/423ce148f35d66567b25506462adf5c4082f8789)
+
 ## Latency reports and scheduling
 
 Paste a batch of whole-millisecond timings from an application log and choose **Latency budget**. The worker calculates median, nearest-rank p95 and p99, over-budget count and compliance percentage. Values equal to the budget pass. The API accepts operation `latency`, nonnegative integer `values` and a positive integer `budget` in milliseconds.

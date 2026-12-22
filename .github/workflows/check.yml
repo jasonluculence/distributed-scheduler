@@ -18,6 +18,7 @@ jobs:
           node-version: '24'
       - run: python -m pip install -r requirements.txt
       - run: python -m unittest discover -v
+      - run: python3 -c "from pathlib import Path; import hashlib; assert hashlib.sha256(Path('results/reliability.json').read_bytes()).hexdigest()=='b6d4585409ed187345e376d7fcdf7918532fa6060050da9ecfacb1ba528126ac'"
       - run: npm ci
       - run: npm run build
       - run: npx playwright install chromium
@@ -31,7 +32,7 @@ jobs:
           if-no-files-found: error
           retention-days: 7
   measure:
-    if: github.event_name == 'workflow_dispatch' || github.ref == 'refs/heads/reliability-after-study'
+    if: github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
@@ -45,18 +46,6 @@ jobs:
         env:
           MKL_NUM_THREADS: '1'
           OMP_NUM_THREADS: '1'
-      - name: Capture measurement
-        run: |
-          python - <<'PY'
-          from pathlib import Path
-          import base64, hashlib
-          p=Path('measurement.json')
-          b=p.read_bytes()
-          print("DIGEST",hashlib.sha256(b).hexdigest())
-          v=base64.b64encode(b).decode()
-          for n in range(0,len(v),2400):
-              print("RAW",n,v[n:n+2400])
-          PY
       - uses: actions/upload-artifact@v4
         with:
           name: results
