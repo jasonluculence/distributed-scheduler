@@ -1,10 +1,10 @@
 name: Checks
-on: [push, pull_request]
+on: [push, pull_request, workflow_dispatch]
 permissions:
   contents: read
 jobs:
   release:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 12
     steps:
       - uses: actions/checkout@v6
@@ -20,7 +20,7 @@ jobs:
       - run: python -m unittest discover -v
       - run: npm ci
       - run: npm run build
-      - run: npx playwright install --with-deps chromium
+      - run: npx playwright install chromium
       - run: npm test
         env:
           CAPTURE: "1"
@@ -30,3 +30,34 @@ jobs:
           path: preview.png
           if-no-files-found: error
           retention-days: 7
+  measure:
+    if: github.event_name == 'workflow_dispatch' || github.ref == 'refs/heads/reliability-after-study'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.14'
+      - run: python batch_study.py
+        env:
+          MKL_NUM_THREADS: '1'
+          OMP_NUM_THREADS: '1'
+      - name: Capture measurement
+        run: |
+          python - <<'PY'
+          from pathlib import Path
+          import base64, hashlib
+          p=Path('measurement.json')
+          b=p.read_bytes()
+          print("DIGEST",hashlib.sha256(b).hexdigest())
+          v=base64.b64encode(b).decode()
+          for n in range(0,len(v),2400):
+              print("RAW",n,v[n:n+2400])
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: results
+          path: measurement.json

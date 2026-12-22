@@ -14,6 +14,7 @@ from pydantic import BaseModel, Field
 
 from base import ROOT, app
 from scheduler import Queue
+from worker import batch_size
 
 
 class Submission(BaseModel):
@@ -29,6 +30,7 @@ async def lifespan(application):
     path = Path(os.getenv("APP_DB", "queue.db")).resolve()
     path.parent.mkdir(parents=True, exist_ok=True)
     application.state.queue = Queue(str(path))
+    application.state.batch = batch_size()
     count = int(os.getenv("QUEUE_WORKERS", "1"))
     if not 0 <= count <= 8:
         raise ValueError("QUEUE_WORKERS must be between 0 and 8")
@@ -108,7 +110,7 @@ def snapshot(request: Request):
         def rows(statement, args=()):
             return [dict(row) for row in db.execute(statement, args)]
         return dict(
-            now=now, restarts=request.app.state.restarts,
+            now=now, batch_size=request.app.state.batch, restarts=request.app.state.restarts,
             jobs=rows("SELECT id,state,due,attempts,result,priority,submitted FROM jobs ORDER BY rowid DESC LIMIT 100"),
             totals={r["state"]: r["n"] for r in rows("SELECT state,count(*) AS n FROM jobs GROUP BY state")},
             workers=rows("SELECT name,seen FROM workers WHERE seen >= ? ORDER BY name", (now-8,)),

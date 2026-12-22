@@ -6,6 +6,7 @@ import "./queue.css";
 type Snapshot = {
   now: number;
   restarts: number;
+  batch_size: number;
   totals: Record<string, number>;
   events: { seq: number; at: number; job: string; action: string }[];
   jobs: {
@@ -124,7 +125,7 @@ function App() {
         <Metric
           label="Online workers"
           value={data?.workers.length ?? "–"}
-          sub={(data?.restarts ?? 0) + " managed restarts"}
+          sub={(data?.restarts ?? 0) + " restarts · batch " + (data?.batch_size ?? "–")}
         />
         <Metric
           label="Outstanding"

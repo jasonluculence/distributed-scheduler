@@ -70,6 +70,12 @@ class Queue:
             db.execute("INSERT INTO workers VALUES (?,?) ON CONFLICT(name) DO UPDATE SET seen=excluded.seen", (name,now))
 
     def claim(self, worker="worker"):
+        jobs = self.claim_many(worker, 1)
+        return jobs[0] if jobs else None
+
+    def claim_many(self, worker, limit):
+        if type(limit) is not int or not 1 <= limit <= 32:
+            raise ValueError("Batch size must be 1 to 32")
         with self.transaction() as db:
             now = self.clock()
             expired = db.execute(
@@ -79,48 +85,59 @@ class Queue:
             )
             for item in expired.fetchall():
                 self.record(db, item["id"], "dead after final lease expired")
-            row = db.execute(
-                """SELECT * FROM jobs WHERE state IN ('ready','leased')
-                                AND due<=? ORDER BY submitted - 30*priority, rowid LIMIT 1""",
-                (now,),
-            ).fetchone()
-            if row is None:
-                return None
-            token = uuid.uuid4().hex
-            db.execute(
-                """UPDATE jobs SET state='leased',token=?,due=?,attempts=attempts+1
-                          WHERE id=?""",
-                (token, now + 30, row["id"]),
-            )
-            self.record(db, row["id"], f"claimed by {worker} / attempt {row['attempts']+1}")
-            return dict(id=row["id"], payload=json.loads(row["payload"]), token=token)
+            # Rank before reading payloads. A batch reserves at most 32 jobs.
+            rows = db.execute(
+                """SELECT id, attempts FROM jobs WHERE state IN ('ready','leased')
+                   AND due<=? ORDER BY submitted - 30*priority, rowid LIMIT ?""",
+                (now, limit),
+            ).fetchall()
+            claimed = []
+            for row in rows:
+                token = uuid.uuid4().hex
+                payload = db.execute(
+                    """UPDATE jobs SET state='leased', token=?, due=?, attempts=attempts+1
+                       WHERE id=? RETURNING payload""",
+                    (token, now + 30, row["id"]),
+                ).fetchone()[0]
+                self.record(db, row["id"], f"claimed by {worker} / attempt {row['attempts']+1}")
+                claimed.append(dict(id=row["id"], payload=json.loads(payload), token=token))
+            return claimed
 
     def update(self, id, token, action, result=None):
         with self.transaction() as db:
-            now = self.clock()
-            row = db.execute(
-                """SELECT attempts FROM jobs WHERE id=? AND state='leased'
-                                AND token=? AND due>?""",
-                (id, token, now),
-            ).fetchone()
-            if not row:
-                self.record(db, id, "stale update rejected")
-                return False
-            attempt = row[0]
-            if action == "heartbeat":
-                db.execute("UPDATE jobs SET due=? WHERE id=?", (now + 30, id))
-                return True
-            if action not in ("done", "fail"):
-                raise ValueError("Unknown action")
-            state = (
-                "done" if action == "done" else ("dead" if attempt >= 3 else "ready")
-            )
-            db.execute(
-                "UPDATE jobs SET state=?,due=?,token=NULL,result=? WHERE id=?",
-                (state, now + 2**attempt, json.dumps(result), id),
-            )
-            self.record(db, id, "retry scheduled" if state == "ready" else state)
+            return self._update(db, id, token, action, result)
+
+    def finish_many(self, completions):
+        if not 1 <= len(completions) <= 32:
+            raise ValueError("Expected 1 to 32 completions")
+        with self.transaction() as db:
+            return [self._update(db, **item) for item in completions]
+
+    def _update(self, db, id, token, action, result=None):
+        now = self.clock()
+        row = db.execute(
+            """SELECT attempts FROM jobs WHERE id=? AND state='leased'
+                            AND token=? AND due>?""",
+            (id, token, now),
+        ).fetchone()
+        if not row:
+            self.record(db, id, "stale update rejected")
+            return False
+        attempt = row[0]
+        if action == "heartbeat":
+            db.execute("UPDATE jobs SET due=? WHERE id=?", (now + 30, id))
             return True
+        if action not in ("done", "fail"):
+            raise ValueError("Unknown action")
+        state = (
+            "done" if action == "done" else ("dead" if attempt >= 3 else "ready")
+        )
+        db.execute(
+            "UPDATE jobs SET state=?,due=?,token=NULL,result=? WHERE id=?",
+            (state, now + 2**attempt, json.dumps(result), id),
+        )
+        self.record(db, id, "retry scheduled" if state == "ready" else state)
+        return True
 
     def status(self, id):
         with self.transaction() as db:

@@ -28,20 +28,35 @@ def calculate(payload):
                 median=median(values), total=sum(values))
 
 
-def process_one(queue, name):
-    job = queue.claim(worker=name)
-    if not job:
+def process_batch(queue, name, size):
+    jobs = queue.claim_many(name, size)
+    if not jobs:
         return False
-    try:
-        result = calculate(job.pop("payload"))
-    except (KeyError, TypeError, ValueError, OverflowError):
-        queue.update(**job, action="fail")
-    else:
-        queue.update(**job, action="done", result=result)
+    completed = []
+    for job in jobs:
+        try:
+            result = calculate(job.pop("payload"))
+        except (KeyError, TypeError, ValueError, OverflowError):
+            completed.append(dict(**job, action="fail"))
+        else:
+            completed.append(dict(**job, action="done", result=result))
+    queue.finish_many(completed)
     return True
 
 
+def process_one(queue, name):
+    return process_batch(queue, name, 1)
+
+
+def batch_size():
+    size = int(os.getenv("QUEUE_BATCH", "8"))
+    if not 1 <= size <= 32:
+        raise ValueError("QUEUE_BATCH must be 1 to 32")
+    return size
+
+
 def watch():
+    size = batch_size()
     path = Path(os.getenv("APP_DB", "queue.db"))
     path.parent.mkdir(parents=True, exist_ok=True)
     queue = Queue(str(path))
@@ -51,7 +66,7 @@ def watch():
         if time.monotonic() >= next_ping:
             queue.pulse(name)
             next_ping = time.monotonic() + 2
-        if not process_one(queue, name):
+        if not process_batch(queue, name, size):
             time.sleep(0.5)
 
 
